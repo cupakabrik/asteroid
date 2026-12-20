@@ -1,8 +1,7 @@
--- Asteroid Custom GUI (Black theme + subtle snow)
+-- Asteroid Custom GUI (Black theme, subtle snow, resizable, RightCtrl)
 local Gui = {}
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
-local RunService = game:GetService("RunService")
 
 local Theme = {
     Background = Color3.fromRGB(10, 10, 12),
@@ -37,7 +36,6 @@ local function padding(p, n)
     }, p)
 end
 
--- ===== СНЕГ (очень слабый, фоновый) =====
 local function createSnow(screenGui)
     local SnowLayer = new("Frame", {
         Parent = screenGui,
@@ -46,41 +44,40 @@ local function createSnow(screenGui)
         ZIndex = 0,
         ClipsDescendants = true
     })
-
-    local count = 35 -- немного частиц, чтобы не грузить
-    for i = 1, count do
+    local snowVisible = true
+    for i = 1, 40 do
         local size = math.random(2, 4)
         local flake = new("Frame", {
             Parent = SnowLayer,
             Size = UDim2.new(0, size, 0, size),
             Position = UDim2.new(math.random(), 0, math.random(), 0),
             BackgroundColor3 = Color3.fromRGB(200, 210, 230),
-            BackgroundTransparency = math.random(85, 94) / 100, -- почти невидимый
+            BackgroundTransparency = math.random(88, 95) / 100,
             BorderSizePixel = 0,
             ZIndex = 0
         })
         corner(flake, size)
-
-        local speed = math.random(15, 35) / 1000 -- медленно
+        local speed = math.random(15, 35) / 1000
         local drift = math.random(-10, 10) / 1000
-
         task.spawn(function()
             while flake.Parent do
-                local pos = flake.Position
-                local newY = pos.Y.Scale + speed
-                local newX = pos.X.Scale + drift
-                if newY > 1 then
-                    newY = -0.05
-                    newX = math.random()
+                if snowVisible then
+                    local pos = flake.Position
+                    local newY = pos.Y.Scale + speed
+                    local newX = pos.X.Scale + drift
+                    if newY > 1 then
+                        newY = -0.05
+                        newX = math.random()
+                    end
+                    flake.Position = UDim2.new(newX, 0, newY, 0)
                 end
-                flake.Position = UDim2.new(newX, 0, newY, 0)
                 task.wait(1/60)
             end
         end)
     end
+    return function(vis) snowVisible = vis; SnowLayer.Visible = vis end
 end
 
--- ===== ОКНО =====
 function Gui.newWindow(cfg)
     local ScreenGui = new("ScreenGui", {
         Name = cfg.Name or "Asteroid",
@@ -89,21 +86,30 @@ function Gui.newWindow(cfg)
         ZIndexBehavior = Enum.ZIndexBehavior.Sibling
     })
 
-    createSnow(ScreenGui)
+    local setSnow = createSnow(ScreenGui)
 
     local Main = new("Frame", {
         Parent = ScreenGui,
-        Size = UDim2.new(0, 560, 0, 380),
-        Position = UDim2.new(0.5, -280, 0.5, -190),
+        Size = UDim2.new(0, 640, 0, 480),
+        Position = UDim2.new(0.5, -320, 0.5, -240),
         BackgroundColor3 = Theme.Background,
         BorderSizePixel = 0,
         ClipsDescendants = true,
         ZIndex = 2,
     })
-    corner(Main, 10)
+    corner(Main, 12)
     stroke(Main, Theme.Line, 1)
 
-    -- Заголовок
+    -- Gradient accent line
+    local AccentLine = new("Frame", {
+        Parent = Main,
+        Size = UDim2.new(1, -20, 0, 2),
+        Position = UDim2.new(0, 10, 0, 35),
+        BackgroundColor3 = Theme.Accent,
+        BorderSizePixel = 0,
+        ZIndex = 4
+    })
+
     local TitleBar = new("Frame", {
         Parent = Main,
         Size = UDim2.new(1, 0, 0, 36),
@@ -136,7 +142,6 @@ function Gui.newWindow(cfg)
     })
     CloseBtn.MouseButton1Click:Connect(function() ScreenGui:Destroy() end)
 
-    -- Drag
     local dragging, dragInput, dragStart, startPos
     TitleBar.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 then
@@ -157,10 +162,40 @@ function Gui.newWindow(cfg)
         end
     end)
 
-    -- Sidebar
+    -- Resize handle
+    local resizeHandle = new("TextButton", {
+        Parent = Main,
+        Size = UDim2.new(0, 18, 0, 18),
+        Position = UDim2.new(1, -18, 1, -18),
+        BackgroundTransparency = 0.7,
+        BackgroundColor3 = Theme.Accent,
+        Text = "",
+        ZIndex = 10
+    })
+    corner(resizeHandle, 4)
+    local resizing, resizeStart, startSize
+    resizeHandle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            resizing = true
+            resizeStart = input.Position
+            startSize = Main.Size
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then resizing = false end
+            end)
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if resizing and input.UserInputType == Enum.UserInputType.MouseMovement then
+            local delta = input.Position - resizeStart
+            local newW = math.clamp(startSize.X.Offset + delta.X, 520, 1100)
+            local newH = math.clamp(startSize.Y.Offset + delta.Y, 360, 760)
+            Main.Size = UDim2.new(0, newW, 0, newH)
+        end
+    end)
+
     local Sidebar = new("Frame", {
         Parent = Main,
-        Size = UDim2.new(0, 130, 1, -36),
+        Size = UDim2.new(0, 150, 1, -36),
         Position = UDim2.new(0, 0, 0, 36),
         BackgroundColor3 = Theme.Sidebar,
         BorderSizePixel = 0,
@@ -169,11 +204,10 @@ function Gui.newWindow(cfg)
     new("UIListLayout", {Parent = Sidebar, Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder})
     padding(Sidebar, 8)
 
-    -- Content
     local Content = new("Frame", {
         Parent = Main,
-        Size = UDim2.new(1, -130, 1, -36),
-        Position = UDim2.new(0, 130, 0, 36),
+        Size = UDim2.new(1, -150, 1, -36),
+        Position = UDim2.new(0, 150, 0, 36),
         BackgroundTransparency = 1,
         BorderSizePixel = 0,
         ZIndex = 3
@@ -182,7 +216,11 @@ function Gui.newWindow(cfg)
     local Pages = {}
     local activeBtn
 
-    local Win = { ScreenGui = ScreenGui }
+    local Win = { ScreenGui = ScreenGui, SetSnow = setSnow }
+
+    function Win:SetSize(w, h)
+        Main.Size = UDim2.new(0, w, 0, h)
+    end
 
     function Win:Tab(name)
         local btn = new("TextButton", {
@@ -327,6 +365,14 @@ function Gui.newWindow(cfg)
     function Win:SelectFirst()
         if activeBtn then activeBtn.MouseButton1Click:Fire() end
     end
+
+    -- RightCtrl toggle (только окно, HUD остаётся)
+    UserInputService.InputBegan:Connect(function(input, gameProcessed)
+        if gameProcessed then return end
+        if input.KeyCode == Enum.KeyCode.RightControl then
+            Main.Visible = not Main.Visible
+        end
+    end)
 
     return Win
 end
